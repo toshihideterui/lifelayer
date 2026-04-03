@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Life Layer</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Noto+Serif+JP:wght@200;300;400&display=swap" rel="stylesheet">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#081820">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<script>
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js'));
+  }
+</script>
+<style>
+:root{
+  --void:#081820; --deep:#0c2030; --ink:#102838;
+  --teal:#30a0b0; --teal-dim:#186878; --teal-bright:#70d0e0;
+  --gold:#c9a84c; --gold-bright:#f0d080;
+  --green:#48b878; --green-bright:#80e0a8;
+  --text:#d8f0f4; --text-dim:#507080;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{background:var(--void);color:var(--text);font-family:'Noto Serif JP',serif;font-weight:200;min-height:100vh;overflow-x:hidden;}
+#bgCanvas{position:fixed;inset:0;z-index:0;pointer-events:none;width:100%;height:100%;}
+.wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:0 20px;}
+
+header{text-align:center;padding:80px 0 36px;}
+.sigil{width:82px;height:82px;margin:0 auto 22px;}
+.sigil svg{width:100%;height:100%;animation:glow 3s ease-in-out infinite;}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 6px rgba(48,160,176,0.4))}50%{filter:drop-shadow(0 0 20px rgba(48,160,176,0.9))}}
+h1{font-family:'Cormorant Garamond',serif;font-weight:300;font-size:clamp(2rem,6vw,3rem);letter-spacing:0.25em;color:var(--teal-bright);text-shadow:0 0 40px rgba(48,160,176,0.5);margin-bottom:8px;}
+.subtitle{font-size:0.72rem;letter-spacing:0.3em;color:var(--text-dim);margin-bottom:32px;}
+
+.category-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px;}
+.cat-btn{
+  padding:14px 10px;background:transparent;
+  border:1px solid rgba(48,160,176,0.2);border-radius:2px;
+  color:var(--text-dim);font-family:inherit;font-size:0.75rem;
+  letter-spacing:0.08em;cursor:pointer;transition:all .25s;
+  touch-action:manipulation;text-align:center;line-height:1.6;
+}
+.cat-btn:hover{border-color:rgba(48,160,176,0.5);color:var(--text);}
+.cat-btn.active{
+  border-color:var(--teal);color:var(--teal-bright);
+  background:rgba(48,160,176,0.1);
+  box-shadow:0 0 16px rgba(48,160,176,0.15);
+}
+.cat-btn .cat-icon{font-size:1.4rem;display:block;margin-bottom:4px;}
+.cat-btn .cat-label{display:block;}
+
+.form-box{border:1px solid rgba(48,160,176,0.15);padding:32px 24px;background:rgba(12,32,48,0.7);backdrop-filter:blur(10px);margin-bottom:28px;position:relative;}
+.corner{position:absolute;width:14px;height:14px;border-color:var(--teal-dim);border-style:solid;}
+.corner.tl{top:-1px;left:-1px;border-width:1px 0 0 1px;}
+.corner.tr{top:-1px;right:-1px;border-width:1px 1px 0 0;}
+.corner.bl{bottom:-1px;left:-1px;border-width:0 0 1px 1px;}
+.corner.br{bottom:-1px;right:-1px;border-width:0 1px 1px 0;}
+
+.field{margin-bottom:18px;}
+.field label{display:block;font-size:0.65rem;letter-spacing:0.15em;color:var(--text-dim);margin-bottom:6px;}
+.field input,.field select,.field textarea{
+  width:100%;background:rgba(255,255,255,0.03);
+  border:1px solid rgba(48,160,176,0.15);border-radius:1px;
+  color:var(--text);padding:10px 14px;outline:none;
+  font-family:inherit;font-size:0.82rem;transition:border-color .3s;
+}
+.field input:focus,.field textarea:focus{border-color:rgba(48,160,176,0.5);}
+.field select option{background:#0c2030;}
+
+.char-count{font-size:0.6rem;color:var(--text-dim);text-align:right;margin-top:4px;}
+
+.invoke-btn{
+  width:100%;padding:16px;background:transparent;
+  border:1px solid rgba(48,160,176,0.4);color:var(--teal-bright);
+  font-family:inherit;font-size:0.82rem;letter-spacing:0.2em;
+  cursor:pointer;transition:all .3s;touch-action:manipulation;
+}
+.invoke-btn:hover{background:rgba(48,160,176,0.08);border-color:rgba(48,160,176,0.7);box-shadow:0 0 24px rgba(48,160,176,0.15);}
+
+.error-msg{display:none;padding:12px;border:1px solid rgba(48,160,176,0.2);color:#60a0b0;font-size:0.75rem;line-height:1.8;margin-top:12px;}
+.error-msg.show{display:block;}
+
+.loading{display:none;text-align:center;padding:60px 0;}
+.loading.show{display:block;}
+.life-orb{width:66px;height:66px;margin:0 auto 22px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,rgba(48,160,176,0.9),rgba(12,60,80,0.4));
+  box-shadow:0 0 40px rgba(48,160,176,0.4);
+  animation:orb 1.8s ease-in-out infinite;}
+@keyframes orb{0%,100%{transform:scale(1)}50%{transform:scale(1.15);box-shadow:0 0 60px rgba(48,160,176,0.6);}}
+.loading-text{font-size:0.72rem;letter-spacing:0.3em;color:var(--text-dim);animation:ft 1.5s ease-in-out infinite;}
+@keyframes ft{0%,100%{opacity:0.3}50%{opacity:1}}
+
+.result{display:none;margin-bottom:32px;animation:fadeIn .8s ease;}
+.result.show{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+.result-box{border:1px solid rgba(48,160,176,0.2);padding:32px 24px;background:rgba(12,32,48,0.75);backdrop-filter:blur(10px);position:relative;margin-bottom:16px;}
+.result-cat{font-size:0.65rem;letter-spacing:0.2em;color:var(--teal-bright);margin-bottom:12px;}
+.result-title{font-family:'Cormorant Garamond',serif;font-size:clamp(1.4rem,4vw,2rem);letter-spacing:0.15em;color:var(--teal-bright);text-shadow:0 0 30px rgba(48,160,176,0.4);margin-bottom:20px;}
+.divider{text-align:center;margin:16px 0;color:rgba(48,160,176,0.4);font-size:0.8rem;letter-spacing:0.3em;}
+.advice-text{font-size:0.88rem;line-height:2.2;letter-spacing:0.06em;color:var(--text);white-space:pre-wrap;}
+
+.action-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;}
+.action-btn{
+  padding:13px;background:transparent;
+  border:1px solid rgba(48,160,176,0.25);color:var(--text-dim);
+  font-family:inherit;font-size:0.72rem;letter-spacing:0.15em;
+  cursor:pointer;transition:all .3s;touch-action:manipulation;
+}
+.action-btn:hover{border-color:rgba(48,160,176,0.5);color:var(--text);}
+.action-btn.primary{border-color:rgba(48,160,176,0.4);color:var(--teal-bright);}
+
+.apikey-wrap{margin-bottom:20px;}
+footer{text-align:center;padding:32px 0 60px;font-size:0.6rem;letter-spacing:0.2em;color:var(--text-dim);}
+</style>
+</head>
+<body>
+<canvas id="bgCanvas"></canvas>
+<div class="wrap">
+  <header>
+    <div class="sigil">
+      <svg viewBox="0 0 82 82" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="41" cy="41" r="38" stroke="#30a0b0" stroke-width="0.6" opacity="0.5"/>
+        <circle cx="41" cy="41" r="27" stroke="#30a0b0" stroke-width="0.3" opacity="0.3"/>
+        <!-- 木のシジル（成長・生命） -->
+        <!-- 幹 -->
+        <line x1="41" y1="62" x2="41" y2="30" stroke="#30a0b0" stroke-width="1.5"/>
+        <!-- 枝左 -->
+        <line x1="41" y1="42" x2="28" y2="32" stroke="#30a0b0" stroke-width="1"/>
+        <line x1="41" y1="36" x2="30" y2="26" stroke="#30a0b0" stroke-width="0.8"/>
+        <!-- 枝右 -->
+        <line x1="41" y1="42" x2="54" y2="32" stroke="#30a0b0" stroke-width="1"/>
+        <line x1="41" y1="36" x2="52" y2="26" stroke="#30a0b0" stroke-width="0.8"/>
+        <!-- 葉（円） -->
+        <circle cx="41" cy="24" r="8" fill="rgba(48,160,176,0.15)" stroke="#30a0b0" stroke-width="0.8"/>
+        <circle cx="24" cy="28" r="5" fill="rgba(72,184,120,0.15)" stroke="#48b878" stroke-width="0.6"/>
+        <circle cx="58" cy="28" r="5" fill="rgba(72,184,120,0.15)" stroke="#48b878" stroke-width="0.6"/>
+        <circle cx="27" cy="22" r="4" fill="rgba(48,160,176,0.1)" stroke="#30a0b0" stroke-width="0.5"/>
+        <circle cx="55" cy="22" r="4" fill="rgba(48,160,176,0.1)" stroke="#30a0b0" stroke-width="0.5"/>
+        <!-- 根 -->
+        <path d="M41 62 C35 66 28 68 24 66" stroke="#30a0b0" stroke-width="0.8" fill="none"/>
+        <path d="M41 62 C47 66 54 68 58 66" stroke="#30a0b0" stroke-width="0.8" fill="none"/>
+        <!-- 光線 -->
+        <line x1="41" y1="2" x2="41" y2="10" stroke="#30a0b0" stroke-width="0.5" opacity="0.4"/>
+        <line x1="2" y1="41" x2="10" y2="41" stroke="#30a0b0" stroke-width="0.5" opacity="0.4"/>
+        <line x1="72" y1="41" x2="80" y2="41" stroke="#30a0b0" stroke-width="0.5" opacity="0.4"/>
+      </svg>
+    </div>
+    <h1>Life Layer</h1>
+    <p class="subtitle">AI人生相談・アドバイス</p>
+  </header>
+
+  <div class="form-box" id="formBox">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+
+    <div class="apikey-wrap">
+      <div class="field">
+        <label>⚡ Groq APIキー</label>
+        <div style="display:flex;gap:8px;align-items:flex-start">
+          <textarea id="apiKey" rows="2" placeholder="gsk_..." style="flex:1;resize:vertical;font-family:monospace;font-size:0.78rem;-webkit-text-security:disc;text-security:disc"></textarea>
+          <button onclick="toggleKey()" id="toggleBtn" style="padding:10px 12px;background:transparent;border:1px solid rgba(48,160,176,0.2);color:var(--text-dim);font-size:0.72rem;cursor:pointer;white-space:nowrap;transition:all .3s">表示</button>
+        </div>
+        <p style="font-size:0.62rem;color:var(--text-dim);margin-top:6px;line-height:1.8">Groq Console（console.groq.com）で無料取得。クレジットカード不要。</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>相談カテゴリを選んでください</label>
+      <div class="category-grid">
+        <button class="cat-btn" data-cat="growth" onclick="selectCat(this)">
+          <span class="cat-icon">🌱</span>
+          <span class="cat-label">自己成長・自信</span>
+        </button>
+        <button class="cat-btn" data-cat="future" onclick="selectCat(this)">
+          <span class="cat-icon">🌟</span>
+          <span class="cat-label">将来・目標</span>
+        </button>
+        <button class="cat-btn" data-cat="mental" onclick="selectCat(this)">
+          <span class="cat-icon">🌿</span>
+          <span class="cat-label">健康・メンタル</span>
+        </button>
+        <button class="cat-btn" data-cat="money" onclick="selectCat(this)">
+          <span class="cat-icon">💼</span>
+          <span class="cat-label">お金・生活</span>
+        </button>
+        <button class="cat-btn" data-cat="relation" onclick="selectCat(this)">
+          <span class="cat-icon">🤝</span>
+          <span class="cat-label">人間関係・家族</span>
+        </button>
+        <button class="cat-btn" data-cat="career" onclick="selectCat(this)">
+          <span class="cat-icon">🚀</span>
+          <span class="cat-label">仕事・キャリア</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
+      <div class="field" style="margin-bottom:0">
+        <label>年齢（任意）</label>
+        <input type="number" id="userAge" placeholder="例：28" min="10" max="99">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label>性別（任意）</label>
+        <select id="userGender">
+          <option value="">選択しない</option>
+          <option value="女性">女性</option>
+          <option value="男性">男性</option>
+          <option value="その他">その他</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>状況・悩みを詳しく教えてください ✱必須</label>
+      <textarea id="situation" rows="6" placeholder="例：転職を考えているのですが、今の会社を辞める勇気が出ません。やりたいことはあるのですが、失敗が怖くて…" style="resize:vertical" oninput="updateCount(this,'situationCount',500)"></textarea>
+      <div class="char-count"><span id="situationCount">0</span> / 500文字</div>
+    </div>
+
+    <div class="field">
+      <label>今の気持ち（任意）</label>
+      <input type="text" id="feeling" placeholder="例：焦り・不安・迷い・やる気が出ない">
+    </div>
+
+    <div class="field">
+      <label>どんなアドバイスが欲しいですか？（任意）</label>
+      <select id="adviceType">
+        <option value="">おまかせ</option>
+        <option value="具体的な行動プラン">具体的な行動プラン</option>
+        <option value="気持ちの整理・心のケア">気持ちの整理・心のケア</option>
+        <option value="視点を変えるヒント">視点を変えるヒント</option>
+        <option value="背中を押してほしい">背中を押してほしい</option>
+        <option value="客観的な意見">客観的な意見</option>
+      </select>
+    </div>
+
+    <button class="invoke-btn" onclick="getAdvice()">相談する</button>
+    <div class="error-msg" id="errorMsg"></div>
+  </div>
+
+  <div class="loading" id="loadingEl">
+    <div class="life-orb"></div>
+    <p class="loading-text">あなたの悩みに向き合っています…</p>
+  </div>
+
+  <div class="result" id="resultEl">
+    <div class="result-box">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="result-cat" id="resultCat"></div>
+      <div class="result-title">Life Layer からのアドバイス</div>
+      <div class="divider">✦</div>
+      <div class="advice-text" id="adviceText"></div>
+    </div>
+    <div class="action-btns">
+      <button class="action-btn primary" onclick="retryAdvice()">別の視点で聞く</button>
+      <button class="action-btn" onclick="resetForm()">新しい相談をする</button>
+    </div>
+  </div>
+
+  <footer><p>Life Layer — AI人生相談・アドバイス</p></footer>
+</div>
+
+<script>
+const CATEGORIES = {
+  growth:   { label:'自己成長・自信',   icon:'🌱' },
+  future:   { label:'将来・目標',       icon:'🌟' },
+  mental:   { label:'健康・メンタル',   icon:'🌿' },
+  money:    { label:'お金・生活',       icon:'💼' },
+  relation: { label:'人間関係・家族',   icon:'🤝' },
+  career:   { label:'仕事・キャリア',   icon:'🚀' },
+};
+
+let selectedCat = '';
+let lastSituation = '';
+
+function storageSave(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function storageLoad(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+
+function toggleKey(){
+  const el=document.getElementById('apiKey');
+  const btn=document.getElementById('toggleBtn');
+  const h=el.style.webkitTextSecurity!=='none';
+  el.style.webkitTextSecurity=h?'none':'disc';
+  el.style.textSecurity=h?'none':'disc';
+  btn.textContent=h?'隠す':'表示';
+}
+
+function selectCat(btn){
+  document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedCat=btn.dataset.cat;
+}
+
+function updateCount(el,countId,max){
+  const len=el.value.length;
+  document.getElementById(countId).textContent=len;
+  if(len>max) el.value=el.value.slice(0,max);
+}
+
+function showError(msg){
+  const el=document.getElementById('errorMsg');
+  el.textContent=msg; el.className='error-msg show';
+}
+
+async function getAdvice(){
+  const apiKey=document.getElementById('apiKey').value.trim();
+  const situation=document.getElementById('situation').value.trim();
+  const age=document.getElementById('userAge').value;
+  const gender=document.getElementById('userGender').value;
+  const feeling=document.getElementById('feeling').value.trim();
+  const adviceType=document.getElementById('adviceType').value;
+
+  document.getElementById('errorMsg').className='error-msg';
+  if(!apiKey){showError('Groq APIキーを入力してください');return;}
+  if(!situation){showError('状況・悩みを入力してください');return;}
+  if(!selectedCat){showError('相談カテゴリを選択してください');return;}
+
+  storageSave('lifelayer_key', apiKey);
+  lastSituation=situation;
+
+  const cat=CATEGORIES[selectedCat];
+  const prompt=`あなたは温かく親しみやすい人生相談カウンセラーです。
+相談者の気持ちを大切にしながら、具体的で前向きなアドバイスを日本語で提供してください。
+
+【相談カテゴリ】${cat.label}
+${age?`【年齢】${age}歳`:''}
+${gender?`【性別】${gender}`:''}
+【状況・悩み】
+${situation}
+${feeling?`【今の気持ち】${feeling}`:''}
+${adviceType?`【求めるアドバイス】${adviceType}`:''}
+
+以下の構成で400〜600文字のアドバイスをお願いします：
+1. 相談者の気持ちへの共感・受け止め
+2. 状況を整理する視点・気づき
+3. 具体的なアドバイス・行動のヒント
+4. 前向きになれる締めのメッセージ
+
+堅すぎず、でも軽すぎない。温かく寄り添う文体でお願いします。`;
+
+  document.getElementById('formBox').style.display='none';
+  document.getElementById('loadingEl').className='loading show';
+  document.getElementById('resultEl').className='result';
+
+  try{
+    const MODELS=['llama-3.3-70b-versatile','llama3-70b-8192','gemma2-9b-it'];
+    let text=''; let ok=false;
+    for(const model of MODELS){
+      try{
+        const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+          body:JSON.stringify({model,max_tokens:1200,temperature:0.85,messages:[{role:'user',content:prompt}]})
+        });
+        const data=await res.json();
+        if(res.ok&&data.choices?.[0]?.message?.content){text=data.choices[0].message.content;ok=true;break;}
+      }catch(e){continue;}
+    }
+    if(!ok) throw new Error('API接続に失敗しました');
+
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('resultCat').textContent=`${cat.icon} ${cat.label}`;
+    document.getElementById('adviceText').textContent=text;
+    document.getElementById('resultEl').className='result show';
+    window.scrollTo({top:0,behavior:'smooth'});
+
+  }catch(err){
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('formBox').style.display='block';
+    showError('エラー: '+err.message.slice(0,80));
+  }
+}
+
+async function retryAdvice(){
+  document.getElementById('resultEl').className='result';
+  document.getElementById('formBox').style.display='none';
+  document.getElementById('loadingEl').className='loading show';
+
+  const apiKey=storageLoad('lifelayer_key')||'';
+  const cat=CATEGORIES[selectedCat]||{label:'人生',icon:'🌱'};
+  const adviceType=document.getElementById('adviceType').value;
+
+  const prompt=`あなたは温かく親しみやすい人生相談カウンセラーです。
+先ほどとは違う視点・角度から新鮮なアドバイスをお願いします。
+
+【相談カテゴリ】${cat.label}
+【状況・悩み】${lastSituation}
+${adviceType?`【求めるアドバイス】${adviceType}`:''}
+
+400〜600文字で、前回とは異なるアプローチでアドバイスをお願いします。`;
+
+  try{
+    const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+      body:JSON.stringify({model:'llama-3.3-70b-versatile',max_tokens:1200,temperature:1.0,messages:[{role:'user',content:prompt}]})
+    });
+    const data=await res.json();
+    const text=data.choices?.[0]?.message?.content||'アドバイスの取得に失敗しました';
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('adviceText').textContent=text;
+    document.getElementById('resultEl').className='result show';
+    window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('resultEl').className='result show';
+  }
+}
+
+function resetForm(){
+  document.getElementById('resultEl').className='result';
+  document.getElementById('formBox').style.display='block';
+  document.getElementById('situation').value='';
+  document.getElementById('feeling').value='';
+  document.getElementById('situationCount').textContent='0';
+  document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+  selectedCat='';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+window.addEventListener('DOMContentLoaded',()=>{
+  const k=storageLoad('lifelayer_key');
+  if(k){const el=document.getElementById('apiKey');if(el)el.value=k;}
+});
+
+document.querySelectorAll('.cat-btn').forEach(btn=>{
+  btn.addEventListener('touchend',function(e){e.preventDefault();selectCat(this);},{passive:false});
+});
+
+// ══════════════════════════════════════════
+// Background Canvas（光の粒・植物）
+// ══════════════════════════════════════════
+(function(){
+  const canvas=document.getElementById('bgCanvas');
+  const ctx=canvas.getContext('2d');
+  function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+  resize(); window.addEventListener('resize',()=>{resize();init();});
+
+  let stars=[], particles=[];
+
+  function init(){
+    stars=[];
+    for(let i=0;i<220;i++){
+      const r=Math.random();
+      stars.push({
+        x:Math.random()*canvas.width, y:Math.random()*canvas.height,
+        radius:r<0.6?Math.random()*0.5+0.1:r<0.9?Math.random()*0.9+0.5:Math.random()*1.4+0.9,
+        baseAlpha:Math.random()*0.35+0.1,
+        twinkleSpeed:Math.random()*0.02+0.005,
+        twinkleOffset:Math.random()*Math.PI*2,
+        color:r<0.3?'#70d0e0':r<0.5?'#80e0a8':'#ffffff',
+      });
+    }
+    particles=[];
+    for(let i=0;i<50;i++) particles.push(makeParticle());
+  }
+
+  function makeParticle(){
+    const colors=['48,160,176','72,184,120','112,208,224','201,168,76'];
+    return {
+      x:Math.random()*canvas.width,
+      y:canvas.height+20,
+      vx:(Math.random()-0.5)*0.4,
+      vy:-(Math.random()*0.6+0.2),
+      size:Math.random()*3+0.5,
+      life:Math.random(),
+      maxLife:Math.random()*200+80,
+      color:colors[Math.floor(Math.random()*colors.length)],
+    };
+  }
+
+  init();
+
+  let frame=0;
+  function draw(){
+    ctx.fillStyle='rgba(8,24,32,0.2)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    if(frame===0){ctx.fillStyle='#081820';ctx.fillRect(0,0,canvas.width,canvas.height);}
+
+    stars.forEach(s=>{
+      const a=s.baseAlpha*(0.5+0.5*Math.sin(frame*s.twinkleSpeed+s.twinkleOffset));
+      ctx.globalAlpha=a; ctx.fillStyle=s.color;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.radius,0,Math.PI*2); ctx.fill();
+    });
+
+    particles.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy; p.life+=1/p.maxLife;
+      if(p.life>=1){Object.assign(p,makeParticle());p.life=0;}
+      const a=Math.sin(p.life*Math.PI)*0.45;
+      ctx.globalAlpha=a;
+      ctx.fillStyle=`rgba(${p.color},1)`;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();
+    });
+
+    ctx.globalAlpha=1;
+    frame++; requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
